@@ -1,5 +1,12 @@
 # Histórico de versões
 
+## v6.1 – Organização profissional do repositório
+- Código dividido em módulos por responsabilidade (Classroom, Anexos, Pedido, Agenda, Histórico, App da Web).
+- Testes automatizados com `node:test` e dublês dos serviços do Google.
+- ESLint e GitHub Actions rodando lint e testes a cada envio.
+- Envio pelo terminal com `clasp` (`npm run push`).
+- README reescrito com selos, prints, arquitetura, decisões técnicas e resumo em inglês.
+
 ## v6.0 – Rascunho direto na página do pedido
 - O rascunho deixa de ser um Google Doc: cada atividade ganha uma página web própria, com enunciado, anexos, rascunho e o pedido.
 - O e-mail, a Agenda e o painel levam direto a essa página, com o botão "Abrir no Claude" na barra do topo.

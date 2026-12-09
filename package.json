@@ -1,0 +1,21 @@
+{
+  "name": "agente-do-classroom",
+  "version": "6.0.0",
+  "description": "Assistente que monitora o Google Classroom, avisa sobre atividades novas e prepara o pedido para o Claude. Feito com Google Apps Script.",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "lint": "eslint .",
+    "check": "npm run lint && npm test",
+    "push": "clasp push",
+    "deploy": "clasp push && clasp deploy --description \"Atualização pelo terminal\""
+  },
+  "devDependencies": {
+    "@google/clasp": "^3.0.0",
+    "eslint": "^9.0.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
