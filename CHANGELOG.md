@@ -1,5 +1,15 @@
 # Histórico de versões
 
+## v6.0 – Rascunho direto na página do pedido
+- O rascunho deixa de ser um Google Doc: cada atividade ganha uma página web própria, com enunciado, anexos, rascunho e o pedido.
+- O e-mail, a Agenda e o painel levam direto a essa página, com o botão "Abrir no Claude" na barra do topo.
+- Dados de cada atividade guardados em JSON na pasta do agente; permissão do Google Docs removida.
+
+## v5.0 – Botão "Abrir no Claude"
+- Botão no topo de cada rascunho que abre o Claude com o pedido completo já escrito.
+- Página do pedido (no painel) para pedidos longos: copia o texto e abre o Claude.
+- O pedido agora fica sempre no fim do rascunho, também no modo automático.
+
 ## v4.0 – Painel e Formulários
 - Painel web (somente o dono acessa) com atividades pendentes, atrasadas e entregues.
 - Histórico de atividades numa planilha do Google Sheets.

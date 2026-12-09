@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <base target="_blank">
+  <meta charset="utf-8">
+  <style>
+    :root { --fundo:#f6f7f9; --cartao:#fff; --texto:#1f2328; --suave:#5d6670; --borda:#e3e6ea;
+            --claude:#C96442; --azul:#1a73e8; --alerta:#fef7e0; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fundo); color:var(--texto); }
+    nav { position:sticky; top:0; z-index:1; display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+          padding:12px 20px; background:#fff; border-bottom:1px solid var(--borda); }
+    nav .marca { font-weight:600; margin-right:auto; }
+    .bt { display:inline-block; padding:9px 14px; border-radius:8px; font:inherit; font-size:14px; font-weight:600;
+          text-decoration:none; cursor:pointer; border:1px solid transparent; }
+    .bt.claude { background:var(--claude); color:#fff; }
+    .bt.sec { background:#fff; color:var(--azul); border-color:var(--borda); }
+    main { max-width:900px; margin:0 auto; padding:20px; display:grid; gap:16px; }
+    h1 { font-size:22px; margin:0; }
+    .meta { color:var(--suave); font-size:14px; margin-top:6px; }
+    .faixa { background:var(--alerta); border:1px solid #f3e1a6; border-radius:10px; padding:10px 14px; font-size:14px; }
+    .cartao { background:var(--cartao); border:1px solid var(--borda); border-radius:12px; padding:18px; }
+    h2 { font-size:16px; margin:0 0 10px; }
+    .texto { white-space:pre-wrap; line-height:1.55; font-size:15px; }
+    ul { margin:0; padding-left:20px; line-height:1.6; font-size:14px; word-break:break-word; }
+    #aviso { font-size:14px; min-height:20px; margin:0 0 8px; color:var(--claude); font-weight:600; }
+    .dica { color:var(--suave); font-size:14px; margin:0 0 10px; }
+    textarea { width:100%; min-height:45vh; padding:14px; border:1px solid var(--borda); border-radius:10px;
+               font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; background:#fff; resize:vertical; }
+  </style>
+</head>
+<body>
+  <nav>
+    <span class="marca">📚 Agente do Classroom</span>
+    <a class="bt claude" id="btClaude" href="https://claude.ai/new" onclick="abrirClaude()">✨ Abrir no Claude com o pedido pronto</a>
+    <button class="bt sec" type="button" onclick="copiar(true)">Copiar pedido</button>
+    <? if (d.linkClassroom) { ?><a class="bt sec" href="<?= d.linkClassroom ?>">Abrir no Classroom</a><? } ?>
+    <? if (painel) { ?><a class="bt sec" href="<?= painel ?>" target="_top">Painel</a><? } ?>
+  </nav>
+
+  <main>
+    <header>
+      <h1><?= d.titulo ?></h1>
+      <div class="meta"><?= d.turma ?><? if (d.prazo) { ?> · Prazo: <?= d.prazo ?><? } ?></div>
+    </header>
+
+    <div class="faixa">⚠️ Rascunho para revisão. Nada foi entregue: confira tudo, escreva com suas palavras e entregue você mesma no Classroom.</div>
+    <? if (d.aviso) { ?><div class="faixa"><?= d.aviso ?></div><? } ?>
+
+    <section class="cartao">
+      <h2>Enunciado</h2>
+      <div class="texto"><?= d.descricao || '(sem enunciado escrito; veja os anexos)' ?></div>
+    </section>
+
+    <? if (d.anexos && d.anexos.length) { ?>
+    <section class="cartao">
+      <h2>Anexos</h2>
+      <ul><? for (var i = 0; i < d.anexos.length; i++) { ?><li><?= d.anexos[i] ?></li><? } ?></ul>
+    </section>
+    <? } ?>
+
+    <? if (d.rascunho) { ?>
+    <section class="cartao">
+      <h2>Rascunho sugerido</h2>
+      <div class="texto"><?= d.rascunho ?></div>
+    </section>
+    <? } ?>
+
+    <section class="cartao">
+      <h2>Pedido pronto para o Claude</h2>
+      <p class="dica">Ele já inclui o enunciado, os anexos e os formulários. Pode ajustar o texto aqui antes de abrir o Claude.
+        Se for longo demais para o link, ele é copiado e você só cola no Claude (Ctrl+V ou Cmd+V).</p>
+      <p id="aviso"></p>
+      <textarea id="pedido" spellcheck="false"><?= d.pedido ?></textarea>
+    </section>
+  </main>
+
+<script>
+  var LIMITE = <?= limite ?>;
+  function texto() { return document.getElementById('pedido').value; }
+  function aviso(t) { document.getElementById('aviso').textContent = t; }
+
+  function copiarAntigo() {
+    var ta = document.getElementById('pedido');
+    ta.focus(); ta.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    ta.setSelectionRange(0, 0);
+  }
+  function copiar(mostrar) {
+    var t = texto();
+    var feito = function () { if (mostrar) aviso('✅ Pedido copiado.'); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(t).then(feito, function () { copiarAntigo(); feito(); });
+    } else { copiarAntigo(); feito(); }
+  }
+
+  // Abre o Claude com o pedido no link; se for longo demais, copia e abre o Claude vazio.
+  function abrirClaude() {
+    var t = texto(), bt = document.getElementById('btClaude');
+    if (t.length <= LIMITE) {
+      bt.href = 'https://claude.ai/new?q=' + encodeURIComponent(t);
+      copiar(false);
+      aviso('Abrindo o Claude com o pedido pronto. Também deixei uma cópia na área de transferência.');
+    } else {
+      bt.href = 'https://claude.ai/new';
+      copiarAntigo(); copiar(false);
+      aviso('O pedido é longo demais para o link, então copiei ele. No Claude, cole com Ctrl+V (ou Cmd+V) e envie.');
+    }
+  }
+
+  if (!texto()) aviso('Não encontrei o pedido desta atividade.');
+</script>
+</body>
+</html>

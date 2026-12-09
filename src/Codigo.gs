@@ -1,10 +1,11 @@
 /**
- * AGENTE DO CLASSROOM (versão 4: painel, histórico e Formulários)
+ * AGENTE DO CLASSROOM (versão 6: rascunho direto na página do pedido)
  * ------------------------------------------------------------
  * O que faz, de tempos em tempos (a cada 30 minutos):
  *   1. Olha suas turmas ativas no Google Classroom.
- *   2. Se aparecer atividade nova, cria um documento de rascunho
- *      no seu Google Drive (pasta "Rascunhos do Classroom").
+ *   2. Se aparecer atividade nova, monta a página do pedido: uma página
+ *      web só sua, com tudo da atividade e o pedido pronto para o Claude
+ *      (os dados ficam num arquivo na pasta "Rascunhos do Classroom").
  *   3. Manda um e-mail SÓ PARA VOCÊ com o aviso e os links.
  *   4. Coloca a atividade na SUA Agenda do Google, no dia e hora do prazo,
  *      com lembretes que aparecem na tela.
@@ -12,6 +13,11 @@
  *      PDFs, Word, imagens com texto e questões de Formulários Google).
  *   6. Guarda o histórico numa planilha e mostra tudo num painel web,
  *      onde você também muda a frequência e o horário do lembrete.
+ *   7. A página do pedido tem um botão "Abrir no Claude" na barra do topo,
+ *      que abre o Claude com o pedido completo já escrito (você só revisa e envia).
+ *
+ * Importante: o painel precisa estar publicado como Aplicativo da Web
+ * (Implantar > Nova implantação), porque a página do pedido mora nele.
  *
  * Todo dia, no horário escolhido, cria um lembrete rápido na Agenda com a
  * lista das atividades que você ainda não entregou (aparece como aviso
@@ -30,11 +36,11 @@
  *   - Não compartilha o rascunho com ninguém.
  *
  * Dois modos de rascunho:
- *   - GRATUITO (padrão): o documento traz o enunciado e um pedido pronto
+ *   - GRATUITO (padrão): a página do pedido traz o enunciado e o pedido pronto
  *     para você colar no Claude e receber o rascunho.
  *   - AUTOMÁTICO: se você guardar uma chave da API do Claude nas
  *     "Propriedades do script" com o nome CLAUDE_API_KEY, o próprio
- *     agente já escreve o rascunho dentro do documento. (Custa alguns
+ *     agente já escreve o rascunho, que aparece na página do pedido. (Custa alguns
  *     centavos por atividade, cobrados pela Anthropic.)
  */
 
@@ -162,17 +168,19 @@ function processar_(a) {
     try { rascunho = pedirRascunhoAoClaude_(chave, pedido); }
     catch (e) { aviso = 'Não consegui gerar o rascunho automático (' + e.message + '). Use o pedido pronto abaixo.'; }
   }
-  var doc = criarDocumento_(a, pedido, rascunho, aviso);
-  var naAgenda = criarEventoDePrazo_(a, doc.getUrl());
-  registrarHistorico_(a, doc.getUrl());
+  var linkDoPedido = salvarPedido_(a, pedido, rascunho, aviso);
+  var naAgenda = criarEventoDePrazo_(a, linkDoPedido);
+  registrarHistorico_(a, linkDoPedido);
 
   var corpo =
     '📚 Nova atividade em ' + a.turma + '\n\n' +
     'Título: ' + a.titulo + '\n' +
     'Prazo: ' + a.prazo + '\n\n' +
-    (rascunho ? '📝 Já deixei um RASCUNHO para você revisar:\n'
-              : '📝 Deixei o enunciado e um pedido pronto para colar no Claude:\n') +
-    doc.getUrl() + '\n\n' +
+    (rascunho ? '📝 Já deixei um RASCUNHO para você revisar, com o botão "Abrir no Claude":\n'
+              : '📝 Enunciado e pedido pronto, com o botão "Abrir no Claude":\n') +
+    linkDoPedido + '\n\n' +
+    (urlDoPainel_() ? '' : '⚠️ O painel ainda não foi publicado como Aplicativo da Web, então o link acima abre o Claude direto. ' +
+      'Publique o painel (Implantar > Nova implantação) para ter a página do pedido completa.\n\n') +
     'Abrir a atividade no Classroom:\n' + a.link + '\n\n' +
     (naAgenda ? '📅 Coloquei o prazo na sua Agenda do Google, com lembretes.\n\n' : '📅 Essa atividade não tem prazo, então não entrou na Agenda.\n\n') +
     'Lembrete: eu não entrego nada. Revise, ajuste com suas palavras e, se estiver tudo certo, entregue você mesma no Classroom.';
@@ -186,7 +194,7 @@ function criarEventoDePrazo_(a, linkDoRascunho) {
   if (!a.prazoData) return false;
   var agenda = CalendarApp.getDefaultCalendar();
   var titulo = '📌 Entregar: ' + a.titulo + ' (' + a.turma + ')';
-  var descricao = 'Atividade no Classroom: ' + a.link + '\nRascunho para revisar: ' + linkDoRascunho +
+  var descricao = 'Atividade no Classroom: ' + a.link + '\nPedido e rascunho: ' + linkDoRascunho +
     '\n\nCriado pelo seu Agente do Classroom. Quem entrega é você.';
   var evento;
   if (a.temHorario) {
@@ -278,7 +286,7 @@ function dataDoPrazo_(d, t) {
 
 // ===== Histórico (planilha) =====
 
-var COLUNAS_HISTORICO = ['Registrado em', 'Turma', 'Atividade', 'Prazo', 'Rascunho', 'Classroom', 'PrazoISO', 'Chave'];
+var COLUNAS_HISTORICO = ['Registrado em', 'Turma', 'Atividade', 'Prazo', 'Pedido', 'Classroom', 'PrazoISO', 'Chave'];
 
 function planilhaHistorico_() {
   var p = PropertiesService.getUserProperties();
@@ -303,9 +311,63 @@ function registrarHistorico_(a, linkDoRascunho) {
 // Publique em Implantar > Nova implantação > Aplicativo da Web
 // (Executar como: Eu; Quem pode acessar: Somente eu).
 
-function doGet() {
+function doGet(e) {
+  var docId = e && e.parameter && e.parameter.pedido;
+  if (docId) return paginaDoPedido_(docId);
   return HtmlService.createHtmlOutputFromFile('Painel')
     .setTitle('Agente do Classroom')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+// ===== Página do pedido (substitui o documento do Google) =====
+
+var LIMITE_PEDIDO_NO_LINK = 12000;   // o Claude aceita uns 14 mil caracteres no link; deixamos folga
+
+function linkDoClaude_(pedido) {
+  return 'https://claude.ai/new?q=' + encodeURIComponent(pedido);
+}
+
+function urlDoPainel_() {
+  try { return ScriptApp.getService().getUrl() || ''; } catch (e) { return ''; }
+}
+
+/**
+ * Guarda tudo da atividade num arquivo de dados (JSON) na pasta do agente
+ * e devolve o link da página do pedido. Nada de Google Docs.
+ */
+function salvarPedido_(a, pedido, rascunho, aviso) {
+  var dados = {
+    versao: 6,
+    titulo: a.titulo, turma: a.turma, prazo: a.prazo, tipo: a.tipo,
+    linkClassroom: a.link, descricao: a.descricao, anexos: a.anexos,
+    pedido: pedido, rascunho: rascunho || '', aviso: aviso || '',
+    criadoEm: new Date().toISOString()
+  };
+  var arquivo = pastaDeRascunhos_().createFile(
+    'Pedido – ' + a.titulo + ' (' + a.turma + ').json', JSON.stringify(dados), MimeType.PLAIN_TEXT);
+  var painel = urlDoPainel_();
+  if (painel) return painel + '?pedido=' + arquivo.getId();
+  // Sem painel publicado: o link abre o Claude direto (cortado se for longo demais).
+  return linkDoClaude_(pedido.length <= LIMITE_PEDIDO_NO_LINK ? pedido
+    : pedido.slice(0, LIMITE_PEDIDO_NO_LINK - 200) + '\n\n[Pedido cortado por ser muito longo.]');
+}
+
+function lerPedido_(id) {
+  var arquivo = DriveApp.getFileById(id);
+  if (!/^Pedido – .*\.json$/.test(arquivo.getName())) throw new Error('não é um arquivo de pedido');
+  return JSON.parse(arquivo.getBlob().getDataAsString());
+}
+
+function paginaDoPedido_(id) {
+  var t = HtmlService.createTemplateFromFile('Pedido');
+  var d;
+  try { d = lerPedido_(id); }
+  catch (err) { d = { titulo: 'Pedido não encontrado', turma: '', prazo: '', linkClassroom: '', descricao: '',
+                      anexos: [], pedido: '', rascunho: '', aviso: 'Não encontrei este pedido. Ele pode ter sido apagado.' }; }
+  t.d = d;
+  t.painel = urlDoPainel_();
+  t.limite = LIMITE_PEDIDO_NO_LINK;
+  return t.evaluate().setTitle(d.titulo + ' – Agente do Classroom')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
@@ -493,33 +555,6 @@ function pedirRascunhoAoClaude_(chave, pedido) {
     .map(function (b) { return b.text; }).join('\n').trim();
   if (!texto) throw new Error('resposta vazia');
   return texto;
-}
-
-function criarDocumento_(a, pedido, rascunho, aviso) {
-  var doc = DocumentApp.create('Rascunho – ' + a.titulo + ' (' + a.turma + ')');
-  var corpo = doc.getBody();
-  corpo.appendParagraph(a.titulo).setHeading(DocumentApp.ParagraphHeading.TITLE);
-  corpo.appendParagraph('Turma: ' + a.turma + '   |   Prazo: ' + a.prazo);
-  corpo.appendParagraph('Atividade no Classroom: ' + a.link);
-  corpo.appendParagraph('⚠️ RASCUNHO PARA REVISÃO. Nada foi entregue. Confira tudo e reescreva com suas palavras antes de entregar.');
-  if (aviso) corpo.appendParagraph(aviso);
-  corpo.appendParagraph('Enunciado').setHeading(DocumentApp.ParagraphHeading.HEADING1);
-  corpo.appendParagraph(a.descricao || '(sem enunciado escrito; veja os anexos)');
-  if (a.anexos.length) {
-    corpo.appendParagraph('Anexos').setHeading(DocumentApp.ParagraphHeading.HEADING1);
-    a.anexos.forEach(function (x) { corpo.appendListItem(x); });
-  }
-  if (rascunho) {
-    corpo.appendParagraph('Rascunho sugerido').setHeading(DocumentApp.ParagraphHeading.HEADING1);
-    rascunho.split('\n').forEach(function (linha) { corpo.appendParagraph(linha); });
-  } else {
-    corpo.appendParagraph('Pedido pronto para colar no Claude').setHeading(DocumentApp.ParagraphHeading.HEADING1);
-    corpo.appendParagraph(pedido);
-  }
-  doc.saveAndClose();
-  var arquivo = DriveApp.getFileById(doc.getId());
-  arquivo.moveTo(pastaDeRascunhos_());
-  return doc;
 }
 
 function pastaDeRascunhos_() {
